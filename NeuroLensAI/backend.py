@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
 from supabase_db import (
+    admin_create_doctor_user,
     admin_create_patient_user,
     admin_update_user_credentials,
     create_appointment,
@@ -492,6 +493,42 @@ def admin_add_patient(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to create patient: {exc}") from exc
+
+    return {"created": True, **result}
+
+
+@app.post("/admin/doctors")
+def admin_add_doctor(
+    payload: Dict = Body(...),
+    x_admin_key: Optional[str] = Header(default=None),
+):
+    """Create a new doctor user + profile in Supabase after verifying admin credentials."""
+    _verify_admin_key(x_admin_key)
+
+    password = str(payload.get("password") or "")
+    confirm_password = payload.get("confirm_password")
+    if confirm_password is not None and password != str(confirm_password):
+        raise HTTPException(status_code=400, detail="Password and confirmation do not match.")
+
+    try:
+        result = admin_create_doctor_user(
+            admin_identifier=str(payload.get("admin_identifier") or "").strip(),
+            admin_password=str(payload.get("admin_password") or ""),
+            user_code=str(payload.get("user_code") or "").strip(),
+            full_name=str(payload.get("full_name") or "").strip(),
+            email=str(payload.get("email") or "").strip(),
+            password=password,
+            specialization=str(payload.get("specialization") or "Diagnostic Radiology").strip(),
+            hospital_name=str(payload.get("hospital_name")) if payload.get("hospital_name") is not None else None,
+            license_number=str(payload.get("license_number")) if payload.get("license_number") is not None else None,
+            phone=str(payload.get("phone")) if payload.get("phone") is not None else None,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to create doctor: {exc}") from exc
 
     return {"created": True, **result}
 
