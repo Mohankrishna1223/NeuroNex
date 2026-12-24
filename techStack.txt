@@ -21,3 +21,4 @@
 | `admin001` | `admin@neuronex.local` | `admin` (`labs`) | `Admin@123` | `/labs/dashboard` |
 | `doc001` | `dr.meena@neuronex.local` | `doctor` (`radiologist`) | `Doctor@123` | `/radiologist/dashboard` |
 | `user001` | `maddilamohankrishna32@gmail.com` | `patient` | `Patient@123` | `/patient/dashboard` |
+| `labs001` | `labs@brainmri.demo` | `labs` | `labs@123` | `/labs/dashboard` |
