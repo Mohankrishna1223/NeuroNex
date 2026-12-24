@@ -101,35 +101,39 @@ def generate_summary(
     predicted_class: str,
     confidence: float,
     probabilities: Dict[str, float],
-    use_ollama: bool = False,
+    use_ollama: bool = True,
 ) -> Tuple[str, str]:
-    if use_ollama:
-        try:
-            probs_line = ", ".join(
-                f"{name}={val * 100:.1f}%"
-                for name, val in sorted(probabilities.items(), key=lambda i: i[1], reverse=True)
-            )
-            prompt = (
-                "Write a concise 3-4 sentence educational summary for a brain MRI classification result.\n"
-                f"Predicted class: {predicted_class}\nConfidence: {confidence * 100:.1f}%\nProbabilities: {probs_line}\n"
-                "Include a reminder that this is not a medical diagnosis."
-            )
-            resp = requests.post(OLLAMA_URL, json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False}, timeout=15)
-            resp.raise_for_status()
-            text = (resp.json().get("response") or "").strip()
-            if text:
-                return text, "ollama"
-        except Exception:
-            pass
+    try:
+        probs_line = ", ".join(
+            f"{name}={val * 100:.1f}%"
+            for name, val in sorted(probabilities.items(), key=lambda i: i[1], reverse=True)
+        )
+        prompt = (
+            "Write a concise 3-4 sentence educational summary for a brain MRI classification result.\n"
+            f"Predicted class: {predicted_class}\nConfidence: {confidence * 100:.1f}%\nProbabilities: {probs_line}\n"
+            "Include a reminder that this is not a medical diagnosis."
+        )
+        resp = requests.post(OLLAMA_URL, json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False}, timeout=15)
+        resp.raise_for_status()
+        text = (resp.json().get("response") or "").strip()
+        if not text:
+            raise RuntimeError(f"Could not find a valid response from Ollama (model: {OLLAMA_MODEL}).")
+        return text, "ollama"
+    except requests.exceptions.RequestException as exc:
+        raise RuntimeError(
+            f"Could not find or connect to Ollama at {OLLAMA_URL} (model: {OLLAMA_MODEL}). "
+            f"Make sure Ollama is installed and running locally. Details: {exc}"
+        ) from exc
 
-    ranked = sorted(probabilities.items(), key=lambda item: item[1], reverse=True)
-    probs_line = ", ".join(f"{name}: {val * 100:.1f}%" for name, val in ranked)
-    desc = CLASS_DESCRIPTIONS.get(predicted_class, "Classification requires review by a medical professional.")
-    return (
-        f"Predicted class: {predicted_class.upper()} ({confidence * 100:.1f}% confidence).\n\n"
-        f"{desc}\n\nClass probabilities: {probs_line}.\n\n{DISCLAIMER}",
-        "template",
-    )
+    # --- Python template fallback (commented out: Ollama is required) ---
+    # ranked = sorted(probabilities.items(), key=lambda item: item[1], reverse=True)
+    # probs_line = ", ".join(f"{name}: {val * 100:.1f}%" for name, val in ranked)
+    # desc = CLASS_DESCRIPTIONS.get(predicted_class, "Classification requires review by a medical professional.")
+    # return (
+    #     f"Predicted class: {predicted_class.upper()} ({confidence * 100:.1f}% confidence).\n\n"
+    #     f"{desc}\n\nClass probabilities: {probs_line}.\n\n{DISCLAIMER}",
+    #     "template",
+    # )
 
 
 def generate_unified_patient_report(results: list, use_ollama: bool = True) -> Dict:
@@ -159,43 +163,47 @@ def generate_unified_patient_report(results: list, use_ollama: bool = True) -> D
     counts_line = ", ".join(f"{k}: {v}" for k, v in sorted(class_counts.items()))
 
     summary_text = ""
-    summary_source = "template"
-    if use_ollama:
-        try:
-            prompt = (
-                "All uploaded brain MRI scans/pages belong to ONE SINGLE PATIENT.\n"
-                "Write ONE unified, concise (4-6 sentences) mono explanation — do NOT repeat per-image reports.\n"
-                f"Patient Status: {patient_status}\n"
-                f"Total Scans/Pages: {total} ({flagged_count} flagged, {not_flagged_count} not flagged)\n"
-                f"Primary / Majority Finding: {majority_class} ({majority_count}/{total} scans)\n"
-                f"Class breakdown: {counts_line}\n"
-                "Explain what the majority finding is, the most common possible causes/risk factors, "
-                "and remind the user that this is not a medical diagnosis."
-            )
-            resp = requests.post(
-                OLLAMA_URL,
-                json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False},
-                timeout=15,
-            )
-            resp.raise_for_status()
-            text = (resp.json().get("response") or "").strip()
-            if text:
-                summary_text = text
-                summary_source = "ollama"
-        except Exception:
-            pass
-
-    if not summary_text:
-        causes_text = " ".join(explanation.get("possible_causes", []))
-        summary_text = (
-            f"Unified Patient Case Report — Status: {patient_status}.\n"
-            f"Across {total} scan(s)/page(s) for this patient ({flagged_count} flagged, "
-            f"{not_flagged_count} not flagged; {counts_line}), the majority finding is "
-            f"{majority_class.upper()} ({majority_count}/{total}).\n\n"
-            f"{explanation.get('overview', '')}\n\n"
-            f"Common possible causes / risk factors: {causes_text}\n\n"
-            f"{DISCLAIMER}"
+    summary_source = "ollama"
+    try:
+        prompt = (
+            "All uploaded brain MRI scans/pages belong to ONE SINGLE PATIENT.\n"
+            "Write ONE unified, concise (4-6 sentences) mono explanation — do NOT repeat per-image reports.\n"
+            f"Patient Status: {patient_status}\n"
+            f"Total Scans/Pages: {total} ({flagged_count} flagged, {not_flagged_count} not flagged)\n"
+            f"Primary / Majority Finding: {majority_class} ({majority_count}/{total} scans)\n"
+            f"Class breakdown: {counts_line}\n"
+            "Explain what the majority finding is, the most common possible causes/risk factors, "
+            "and remind the user that this is not a medical diagnosis."
         )
+        resp = requests.post(
+            OLLAMA_URL,
+            json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        text = (resp.json().get("response") or "").strip()
+        if not text:
+            raise RuntimeError(f"Could not find a valid response from Ollama (model: {OLLAMA_MODEL}).")
+        summary_text = text
+    except requests.exceptions.RequestException as exc:
+        raise RuntimeError(
+            f"Could not find or connect to Ollama at {OLLAMA_URL} (model: {OLLAMA_MODEL}). "
+            f"Make sure Ollama is installed and running locally. Details: {exc}"
+        ) from exc
+
+    # --- Python template fallback (commented out: Ollama is required) ---
+    # if not summary_text:
+    #     causes_text = " ".join(explanation.get("possible_causes", []))
+    #     summary_text = (
+    #         f"Unified Patient Case Report — Status: {patient_status}.\n"
+    #         f"Across {total} scan(s)/page(s) for this patient ({flagged_count} flagged, "
+    #         f"{not_flagged_count} not flagged; {counts_line}), the majority finding is "
+    #         f"{majority_class.upper()} ({majority_count}/{total}).\n\n"
+    #         f"{explanation.get('overview', '')}\n\n"
+    #         f"Common possible causes / risk factors: {causes_text}\n\n"
+    #         f"{DISCLAIMER}"
+    #     )
+    #     summary_source = "template"
 
     return {
         "patient_status": patient_status,

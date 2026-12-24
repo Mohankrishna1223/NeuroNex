@@ -198,12 +198,15 @@ async def predict(
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    summary_text, summary_source = generate_summary(
-        predicted_class=result["predicted_class"],
-        confidence=result["confidence"],
-        probabilities=result["probabilities"],
-        use_ollama=use_ollama,
-    )
+    try:
+        summary_text, summary_source = generate_summary(
+            predicted_class=result["predicted_class"],
+            confidence=result["confidence"],
+            probabilities=result["probabilities"],
+            use_ollama=use_ollama,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     saved = save_prediction(
         filename=display_name,
@@ -289,7 +292,10 @@ async def predict_batch(
             original_bytes_list.append(image_bytes)
 
     # Compute ONE unified patient report across all slices/pages
-    patient_report = generate_unified_patient_report(results, use_ollama=use_ollama)
+    try:
+        patient_report = generate_unified_patient_report(results, use_ollama=use_ollama)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     # Compute averaged probabilities across all slices for the single DB prediction record
     avg_probs: Dict[str, float] = {}
