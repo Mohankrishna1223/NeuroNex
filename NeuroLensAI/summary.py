@@ -1,10 +1,74 @@
 import os
+from pathlib import Path
 from typing import Dict, Tuple
 
 import requests
 
+# Load root .env if present (never overrides already-set environment variables)
+_ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+if _ENV_PATH.is_file():
+    for _line in _ENV_PATH.read_text(encoding="utf-8").splitlines():
+        _line = _line.strip()
+        if _line and not _line.startswith("#") and "=" in _line:
+            _k, _v = _line.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
+
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.0-flash").strip()
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434/api/generate")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:1b")
+
+
+def _generate_with_gemini(prompt: str, timeout: int = 15) -> str:
+    """Call Google Gemini REST API using GEMINI_API_KEY (no extra SDK required)."""
+    api_key = os.getenv("GEMINI_API_KEY", GEMINI_API_KEY).strip()
+    model = os.getenv("GEMINI_MODEL", GEMINI_MODEL).strip() or "gemini-2.0-flash"
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY is not configured.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    resp = requests.post(
+        url,
+        json={"contents": [{"parts": [{"text": prompt}]}]},
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    candidates = resp.json().get("candidates") or []
+    parts = (candidates[0].get("content") or {}).get("parts") or [] if candidates else []
+    text = "".join(p.get("text", "") for p in parts).strip()
+    if not text:
+        raise RuntimeError(f"Gemini ({model}) returned an empty response.")
+    return text
+
+
+def _generate_with_ollama(prompt: str, timeout: int = 15) -> str:
+    """Fallback to local/containerized Ollama when Gemini times out or fails."""
+    resp = requests.post(
+        OLLAMA_URL,
+        json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False},
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    text = (resp.json().get("response") or "").strip()
+    if not text:
+        raise RuntimeError(f"Could not find a valid response from Ollama (model: {OLLAMA_MODEL}).")
+    return text
+
+
+def _generate_text_gemini_then_ollama(prompt: str) -> Tuple[str, str]:
+    """Try Gemini API first; on timeout/error fall back to Ollama; otherwise raise RuntimeError."""
+    gemini_err = None
+    try:
+        return _generate_with_gemini(prompt, timeout=15), "gemini"
+    except Exception as exc:
+        gemini_err = exc
+
+    try:
+        return _generate_with_ollama(prompt, timeout=15), "ollama"
+    except Exception as ollama_exc:
+        raise RuntimeError(
+            f"Gemini failed ({gemini_err}) and could not find or connect to Ollama at "
+            f"{OLLAMA_URL} (model: {OLLAMA_MODEL}). Details: {ollama_exc}"
+        ) from ollama_exc
 
 CLASS_DESCRIPTIONS = {
     "glioma": "Glioma arises from glial cells in the brain or spinal cord. Radiologist review and clinical correlation are essential.",
@@ -103,29 +167,18 @@ def generate_summary(
     probabilities: Dict[str, float],
     use_ollama: bool = True,
 ) -> Tuple[str, str]:
-    try:
-        probs_line = ", ".join(
-            f"{name}={val * 100:.1f}%"
-            for name, val in sorted(probabilities.items(), key=lambda i: i[1], reverse=True)
-        )
-        prompt = (
-            "Write a concise 3-4 sentence educational summary for a brain MRI classification result.\n"
-            f"Predicted class: {predicted_class}\nConfidence: {confidence * 100:.1f}%\nProbabilities: {probs_line}\n"
-            "Include a reminder that this is not a medical diagnosis."
-        )
-        resp = requests.post(OLLAMA_URL, json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False}, timeout=15)
-        resp.raise_for_status()
-        text = (resp.json().get("response") or "").strip()
-        if not text:
-            raise RuntimeError(f"Could not find a valid response from Ollama (model: {OLLAMA_MODEL}).")
-        return text, "ollama"
-    except requests.exceptions.RequestException as exc:
-        raise RuntimeError(
-            f"Could not find or connect to Ollama at {OLLAMA_URL} (model: {OLLAMA_MODEL}). "
-            f"Make sure Ollama is installed and running locally. Details: {exc}"
-        ) from exc
+    probs_line = ", ".join(
+        f"{name}={val * 100:.1f}%"
+        for name, val in sorted(probabilities.items(), key=lambda i: i[1], reverse=True)
+    )
+    prompt = (
+        "Write a concise 3-4 sentence educational summary for a brain MRI classification result.\n"
+        f"Predicted class: {predicted_class}\nConfidence: {confidence * 100:.1f}%\nProbabilities: {probs_line}\n"
+        "Include a reminder that this is not a medical diagnosis."
+    )
+    return _generate_text_gemini_then_ollama(prompt)
 
-    # --- Python template fallback (commented out: Ollama is required) ---
+    # --- Python template fallback (commented out: Gemini/Ollama required) ---
     # ranked = sorted(probabilities.items(), key=lambda item: item[1], reverse=True)
     # probs_line = ", ".join(f"{name}: {val * 100:.1f}%" for name, val in ranked)
     # desc = CLASS_DESCRIPTIONS.get(predicted_class, "Classification requires review by a medical professional.")
@@ -162,36 +215,19 @@ def generate_unified_patient_report(results: list, use_ollama: bool = True) -> D
     explanation = get_condition_explanation(majority_class)
     counts_line = ", ".join(f"{k}: {v}" for k, v in sorted(class_counts.items()))
 
-    summary_text = ""
-    summary_source = "ollama"
-    try:
-        prompt = (
-            "All uploaded brain MRI scans/pages belong to ONE SINGLE PATIENT.\n"
-            "Write ONE unified, concise (4-6 sentences) mono explanation — do NOT repeat per-image reports.\n"
-            f"Patient Status: {patient_status}\n"
-            f"Total Scans/Pages: {total} ({flagged_count} flagged, {not_flagged_count} not flagged)\n"
-            f"Primary / Majority Finding: {majority_class} ({majority_count}/{total} scans)\n"
-            f"Class breakdown: {counts_line}\n"
-            "Explain what the majority finding is, the most common possible causes/risk factors, "
-            "and remind the user that this is not a medical diagnosis."
-        )
-        resp = requests.post(
-            OLLAMA_URL,
-            json={"model": OLLAMA_MODEL, "prompt": prompt, "stream": False},
-            timeout=15,
-        )
-        resp.raise_for_status()
-        text = (resp.json().get("response") or "").strip()
-        if not text:
-            raise RuntimeError(f"Could not find a valid response from Ollama (model: {OLLAMA_MODEL}).")
-        summary_text = text
-    except requests.exceptions.RequestException as exc:
-        raise RuntimeError(
-            f"Could not find or connect to Ollama at {OLLAMA_URL} (model: {OLLAMA_MODEL}). "
-            f"Make sure Ollama is installed and running locally. Details: {exc}"
-        ) from exc
+    prompt = (
+        "All uploaded brain MRI scans/pages belong to ONE SINGLE PATIENT.\n"
+        "Write ONE unified, concise (4-6 sentences) mono explanation — do NOT repeat per-image reports.\n"
+        f"Patient Status: {patient_status}\n"
+        f"Total Scans/Pages: {total} ({flagged_count} flagged, {not_flagged_count} not flagged)\n"
+        f"Primary / Majority Finding: {majority_class} ({majority_count}/{total} scans)\n"
+        f"Class breakdown: {counts_line}\n"
+        "Explain what the majority finding is, the most common possible causes/risk factors, "
+        "and remind the user that this is not a medical diagnosis."
+    )
+    summary_text, summary_source = _generate_text_gemini_then_ollama(prompt)
 
-    # --- Python template fallback (commented out: Ollama is required) ---
+    # --- Python template fallback (commented out: Gemini/Ollama required) ---
     # if not summary_text:
     #     causes_text = " ".join(explanation.get("possible_causes", []))
     #     summary_text = (

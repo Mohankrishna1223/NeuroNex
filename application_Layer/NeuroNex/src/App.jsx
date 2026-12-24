@@ -540,21 +540,31 @@ function Dashboard({ activePatient }) {
   const [health, setHealth] = useState(null)
   const [judgeReports, setJudgeReports] = useState([])
   const [patientUploads, setPatientUploads] = useState([])
+  const [userAppointments, setUserAppointments] = useState([])
   const [pdfModalUrl, setPdfModalUrl] = useState(null)
   const [loading, setLoading] = useState(true)
   const [backendOnline, setBackendOnline] = useState(false)
 
   useEffect(() => {
     let active = true
+    const patientCode = (() => {
+      try { return localStorage.getItem('neuronex-active-patient') || 'user001' } catch { return 'user001' }
+    })()
+    const uidParam = encodeURIComponent(patientCode)
     async function loadDashboardData() {
       try {
-        const [histRes, healthRes, judgeRes, uploadRes] = await Promise.all([
-          fetch(`${API_BASE}/history?limit=100`),
+        const [histRes, healthRes, judgeRes, uploadRes, aptRes] = await Promise.all([
+          fetch(`${API_BASE}/history?limit=100&user_id=${uidParam}`),
           fetch(`${API_BASE}/health`),
           fetch(`${API_BASE}/admin/reports?limit=5`),
-          fetch(`${API_BASE}/admin/patient-uploads?limit=100`),
+          fetch(`${API_BASE}/admin/patient-uploads?limit=100&user_id=${uidParam}`),
+          fetch(`${API_BASE}/appointments?user_id=${uidParam}`),
         ])
         if (!active) return
+        if (aptRes.ok) {
+          const aptData = await aptRes.json()
+          setUserAppointments(Array.isArray(aptData) ? aptData : [])
+        }
         if (histRes.ok) {
           const histData = await histRes.json()
           setHistory(Array.isArray(histData) ? histData : [])
@@ -697,13 +707,28 @@ function Dashboard({ activePatient }) {
                 <h3 className="font-bold text-[#173E35]">Upcoming Appointment</h3>
                 <CalendarDays size={20} className="text-[#16815F]" />
               </div>
-              <div className="rounded-xl border border-[#DCEAE5] bg-[#F7FBF9] p-4">
-                <div className="text-sm font-bold text-[#294C44]">MRI Review Consultation</div>
-                <div className="mt-3 flex items-center gap-3">
-                  <div className="grid size-12 place-items-center rounded-xl bg-[#E2F3EC] text-center text-[#16815F]"><span className="text-[10px] font-bold leading-3">JAN<br /><b className="text-lg">5</b></span></div>
-                  <div className="text-sm"><div className="font-semibold text-[#294C44]">10:30 AM</div><div className="mt-1 text-xs text-[#73827D]">Dr. Meena</div></div>
-                </div>
-              </div>
+              {(() => {
+                const nextApt = userAppointments.find(a => a.status === 'Confirmed')
+                if (!nextApt) {
+                  return (
+                    <div className="rounded-xl border border-dashed border-[#C8DDD5] bg-[#F7FBF9] p-5 text-center text-xs text-[#61756E]">
+                      No upcoming appointment scheduled for this patient.
+                    </div>
+                  )
+                }
+                const dt = nextApt.appointment_date ? new Date(`${nextApt.appointment_date}T12:00:00`) : null
+                const mon = dt && !Number.isNaN(dt.getTime()) ? dt.toLocaleDateString('en-US', { month: 'short' }).toUpperCase() : 'TBD'
+                const dayNum = dt && !Number.isNaN(dt.getTime()) ? dt.getDate() : '--'
+                return (
+                  <div className="rounded-xl border border-[#DCEAE5] bg-[#F7FBF9] p-4">
+                    <div className="text-sm font-bold text-[#294C44]">{nextApt.appointment_type || 'MRI Review Consultation'}</div>
+                    <div className="mt-3 flex items-center gap-3">
+                      <div className="grid size-12 place-items-center rounded-xl bg-[#E2F3EC] text-center text-[#16815F]"><span className="text-[10px] font-bold leading-3">{mon}<br /><b className="text-lg">{dayNum}</b></span></div>
+                      <div className="text-sm"><div className="font-semibold text-[#294C44]">{nextApt.appointment_time || '-'}</div><div className="mt-1 text-xs text-[#73827D]">{nextApt.doctors?.full_name || 'Dr. Meena'}</div></div>
+                    </div>
+                  </div>
+                )
+              })()}
               <button type="button" onClick={() => navigate('/appointments')} className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border border-[#CDE2DA] py-2.5 text-sm font-semibold text-[#16815F] transition hover:bg-[#ECF8F3]">View Appointment Details <ChevronRight size={16} /></button>
             </div>
           </section>
@@ -1026,12 +1051,16 @@ function MyScansPage() {
 
   useEffect(() => {
     let active = true
+    const patientCode = (() => {
+      try { return localStorage.getItem('neuronex-active-patient') || 'user001' } catch { return 'user001' }
+    })()
+    const uidParam = encodeURIComponent(patientCode)
     async function loadScans() {
       try {
         const [histRes, healthRes, upRes] = await Promise.all([
-          fetch(`${API_BASE}/history?limit=100`),
+          fetch(`${API_BASE}/history?limit=100&user_id=${uidParam}`),
           fetch(`${API_BASE}/health`),
-          fetch(`${API_BASE}/admin/patient-uploads?limit=100`),
+          fetch(`${API_BASE}/admin/patient-uploads?limit=100&user_id=${uidParam}`),
         ])
         if (!active) return
         if (histRes.ok) {
@@ -1326,10 +1355,14 @@ function MyReportsPage() {
 
   useEffect(() => {
     let active = true
+    const patientCode = (() => {
+      try { return localStorage.getItem('neuronex-active-patient') || 'user001' } catch { return 'user001' }
+    })()
+    const uidParam = encodeURIComponent(patientCode)
     async function loadReports() {
       try {
         const [upRes, healthRes, judgeRes] = await Promise.all([
-          fetch(`${API_BASE}/admin/patient-uploads?limit=100`),
+          fetch(`${API_BASE}/admin/patient-uploads?limit=100&user_id=${uidParam}`),
           fetch(`${API_BASE}/health`),
           fetch(`${API_BASE}/admin/reports?limit=1`),
         ])
@@ -1528,7 +1561,16 @@ function AppointmentModal({ appointment, mode, onClose, onSave }) {
 }
 
 function AppointmentsPage() {
-  const [appointments, setAppointments] = useState(appointmentsSeed)
+  const activeUser = (() => {
+    try {
+      return localStorage.getItem('neuronex-active-patient') || 'user001'
+    } catch {
+      return 'user001'
+    }
+  })()
+  const [appointments, setAppointments] = useState([])
+  const [loadingApts, setLoadingApts] = useState(true)
+  const [aptError, setAptError] = useState('')
   const [doctorAvailableDates, setDoctorAvailableDates] = useState([])
   const [month, setMonth] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -1539,16 +1581,58 @@ function AppointmentsPage() {
   const [statusFilter, setStatusFilter] = useState('All')
   const [modal, setModal] = useState(null)
 
-  useEffect(() => {
-    fetch('http://127.0.0.1:8000/doctor-availability')
-      .then(res => (res.ok ? res.json() : []))
-      .then(rows => {
-        if (Array.isArray(rows)) {
-          setDoctorAvailableDates(rows.filter(r => r.is_available !== false).map(r => r.available_date))
+  const formatAptDate = iso => {
+    if (!iso) return '-'
+    const d = new Date(`${iso}T12:00:00`)
+    return Number.isNaN(d.getTime())
+      ? iso
+      : d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  }
+
+  const mapAptRow = row => ({
+    dbId: row.id,
+    id: row.appointment_code || `APT_${String(row.id).padStart(3, '0')}`,
+    type: row.appointment_type || 'MRI Review Consultation',
+    doctor: row.doctors?.full_name || 'Dr. Meena',
+    date: row.appointment_date,
+    displayDate: formatAptDate(row.appointment_date),
+    time: row.appointment_time || '10:30 AM',
+    status: row.status || 'Confirmed',
+    mode: row.mode || 'In-person Consultation',
+    location: row.location || 'NeuroNex Medical Review Centre',
+  })
+
+  const loadAppointments = async () => {
+    setLoadingApts(true)
+    setAptError('')
+    try {
+      const [aptRes, availRes] = await Promise.all([
+        fetch(`${API_BASE}/appointments?user_id=${encodeURIComponent(activeUser)}`),
+        fetch(`${API_BASE}/doctor-availability`),
+      ])
+      if (aptRes.ok) {
+        const rows = await aptRes.json()
+        setAppointments(Array.isArray(rows) ? rows.map(mapAptRow) : [])
+      } else {
+        setAptError(`Failed to load appointments (${aptRes.status}).`)
+      }
+      if (availRes.ok) {
+        const availRows = await availRes.json()
+        if (Array.isArray(availRows)) {
+          setDoctorAvailableDates(availRows.filter(r => r.is_available !== false).map(r => r.available_date))
         }
-      })
-      .catch(() => {})
-  }, [])
+      }
+    } catch {
+      setAptError(`Cannot reach backend API at ${API_BASE}. Make sure uvicorn is running.`)
+    } finally {
+      setLoadingApts(false)
+    }
+  }
+
+  useEffect(() => {
+    loadAppointments()
+  }, [activeUser])
+
   const toISO = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
   const year = month.getFullYear()
   const monthIndex = month.getMonth()
@@ -1562,30 +1646,81 @@ function AppointmentsPage() {
     (!query || `${item.id} ${item.type} ${item.doctor}`.toLowerCase().includes(query.toLowerCase())) &&
     (statusFilter === 'All' || item.status === statusFilter)
   ))
-  const next = appointments.find(item => item.id === 'APT_001' && item.status === 'Confirmed')
-  const saveModal = values => {
-    if (modal.mode === 'reschedule') {
-      setAppointments(items => items.map(item => item.id === modal.appointment.id ? { ...item, date: values.date, displayDate: new Date(`${values.date}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), time: values.time, type: values.type } : item))
-    } else if (modal.mode === 'book') {
-      const id = `APT_${String(appointments.length + 1).padStart(3, '0')}`
-      setAppointments(items => [...items, { id, type: values.type, doctor: 'Dr. Meena', date: values.date, displayDate: new Date(`${values.date}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }), time: values.time, status: 'Confirmed', mode: 'In-person Consultation', location: 'NeuroNex Medical Review Centre (Demo Location)' }])
+  const next = appointments.find(item => item.status === 'Confirmed')
+  const saveModal = async values => {
+    setAptError('')
+    try {
+      if (modal.mode === 'reschedule') {
+        const res = await fetch(`${API_BASE}/appointments/${modal.appointment.dbId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            appointment_date: values.date,
+            appointment_time: values.time,
+            appointment_type: values.type,
+          }),
+        })
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}))
+          throw new Error(d?.detail || `Failed to reschedule (${res.status})`)
+        }
+      } else if (modal.mode === 'book') {
+        const res = await fetch(`${API_BASE}/appointments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            user_id: activeUser,
+            appointment_type: values.type || 'MRI Review Consultation',
+            appointment_date: values.date,
+            appointment_time: values.time || '10:30 AM',
+            mode: 'In-person Consultation',
+            location: 'NeuroNex Medical Review Centre',
+            status: 'Confirmed',
+          }),
+        })
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}))
+          throw new Error(d?.detail || `Failed to book appointment (${res.status})`)
+        }
+      }
+      setModal(null)
+      await loadAppointments()
+    } catch (err) {
+      setAptError(err instanceof Error ? err.message : 'Failed to save appointment.')
     }
-    setModal(null)
   }
-  const cancelNext = () => setAppointments(items => items.map(item => item.id === 'APT_001' ? { ...item, status: 'Cancelled' } : item))
+  const cancelNext = async () => {
+    if (!next?.dbId) return
+    setAptError('')
+    try {
+      const res = await fetch(`${API_BASE}/appointments/${next.dbId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'Cancelled' }),
+      })
+      if (!res.ok) throw new Error(`Failed to cancel appointment (${res.status})`)
+      await loadAppointments()
+    } catch (err) {
+      setAptError(err instanceof Error ? err.message : 'Failed to cancel appointment.')
+    }
+  }
+  const confirmedCount = appointments.filter(a => a.status === 'Confirmed').length
+  const completedCount = appointments.filter(a => a.status === 'Completed').length
+  const cancelledCount = appointments.filter(a => a.status === 'Cancelled').length
   return (
     <main className="mx-auto max-w-[1440px] px-4 py-6 md:px-8 md:py-8">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#438171]">Care schedule</p><h2 className="mt-1 text-2xl font-bold text-[#15382F] md:text-[30px]">My Appointments</h2><p className="mt-2 text-sm text-[#687D76]">Schedule and manage your MRI consultations and review appointments.</p></div>
+        <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#438171]">Care schedule · {activeUser}</p><h2 className="mt-1 text-2xl font-bold text-[#15382F] md:text-[30px]">My Appointments</h2><p className="mt-2 text-sm text-[#687D76]">Schedule and manage your MRI consultations and review appointments (live Supabase).</p></div>
         <button onClick={() => setModal({ mode: 'book' })} className="flex items-center justify-center gap-2 rounded-xl bg-[#16815F] px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-900/10 transition hover:-translate-y-0.5 hover:bg-[#126C50]"><Plus size={18} /> Book New Appointment</button>
       </div>
+      {aptError && <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">{aptError}</div>}
       <section className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          ['Total Appointments', '05', CalendarDays, 'bg-[#E3F4ED] text-[#16815F]'],
-          ['Upcoming', '02', Clock3, 'bg-[#DBEAFE] text-[#2563A8]'],
-          ['Completed', '02', CheckCircle2, 'bg-[#DCF6E8] text-[#247C59]'],
-          ['Cancelled', '01', AlertTriangle, 'bg-[#FFE1E1] text-[#B42318]'],
-        ].map(([title, value, Icon, style]) => <motion.div initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} key={title} className="rounded-2xl border border-white bg-white p-5 shadow-[0_8px_30px_rgba(30,74,62,.07)]"><div className="flex items-center gap-3"><div className={`grid size-11 place-items-center rounded-xl ${style}`}><Icon size={21} /></div><div><p className="text-xs text-[#718078]">{title}</p><p className="mt-1 text-2xl font-bold text-[#173E35]">{value}</p></div></div><p className="mt-3 text-[10px] text-[#87958F]">Demonstration statistics</p></motion.div>)}
+          ['Total Appointments', String(appointments.length).padStart(2, '0'), CalendarDays, 'bg-[#E3F4ED] text-[#16815F]'],
+          ['Upcoming', String(confirmedCount).padStart(2, '0'), Clock3, 'bg-[#DBEAFE] text-[#2563A8]'],
+          ['Completed', String(completedCount).padStart(2, '0'), CheckCircle2, 'bg-[#DCF6E8] text-[#247C59]'],
+          ['Cancelled', String(cancelledCount).padStart(2, '0'), AlertTriangle, 'bg-[#FFE1E1] text-[#B42318]'],
+        ].map(([title, value, Icon, style]) => <motion.div initial={{ y: 8, opacity: 0 }} animate={{ y: 0, opacity: 1 }} key={title} className="rounded-2xl border border-white bg-white p-5 shadow-[0_8px_30px_rgba(30,74,62,.07)]"><div className="flex items-center gap-3"><div className={`grid size-11 place-items-center rounded-xl ${style}`}><Icon size={21} /></div><div><p className="text-xs text-[#718078]">{title}</p><p className="mt-1 text-2xl font-bold text-[#173E35]">{loadingApts ? '…' : value}</p></div></div><p className="mt-3 text-[10px] text-[#87958F]">Live Supabase count</p></motion.div>)}
       </section>
 
       {next && (
@@ -1600,10 +1735,46 @@ function AppointmentsPage() {
               <p className="mt-4 text-xs text-[#BBD1CA]"><MapPin size={13} className="mr-1 inline" />{next.location}</p>
               <div className="mt-5 flex flex-wrap gap-2"><button onClick={() => setModal({ mode: 'details', appointment: next })} className="rounded-xl bg-[#54C99B] px-4 py-2.5 text-sm font-bold text-[#10372F]">View Details</button><button onClick={() => setModal({ mode: 'reschedule', appointment: next })} className="rounded-xl border border-white/25 px-4 py-2.5 text-sm font-semibold">Reschedule</button><button onClick={cancelNext} className="rounded-xl border border-red-300/30 px-4 py-2.5 text-sm font-semibold text-red-200">Cancel Appointment</button></div>
             </div>
-            <div className="flex items-center justify-center bg-white/[0.07] p-5"><div className="grid size-36 grid-rows-[1fr_auto] place-items-center rounded-full border border-[#54C99B]/50 text-center"><div><p className="text-xs uppercase tracking-widest text-[#9FCBBB]">January</p><p className="text-5xl font-bold">05</p></div><p className="mb-4 text-xs text-[#9FCBBB]">2027 · 10:30 AM</p></div></div>
+            <div className="flex items-center justify-center bg-white/[0.07] p-5"><div className="grid size-36 grid-rows-[1fr_auto] place-items-center rounded-full border border-[#54C99B]/50 text-center"><div><p className="text-xs uppercase tracking-widest text-[#9FCBBB]">{new Date(`${next.date}T12:00:00`).toLocaleDateString('en-US', { month: 'long' })}</p><p className="text-5xl font-bold">{String(new Date(`${next.date}T12:00:00`).getDate()).padStart(2, '0')}</p></div><p className="mb-4 text-xs text-[#9FCBBB]">{new Date(`${next.date}T12:00:00`).getFullYear()} · {next.time}</p></div></div>
           </div>
         </section>
       )}
+
+      <section className="mt-5 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 p-5 shadow-[0_8px_30px_rgba(30,74,62,.05)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#16815F]">Doctor Availability (Live)</p>
+            <h3 className="mt-0.5 text-base font-bold text-[#173E35]">Dr. Meena — Marked Available Dates</h3>
+          </div>
+          <span className="rounded-full bg-emerald-200/80 px-3 py-1 text-xs font-bold text-emerald-900">
+            {doctorAvailableDates.length} Available
+          </span>
+        </div>
+        {doctorAvailableDates.length === 0 ? (
+          <p className="mt-3 text-xs text-[#5B726A]">
+            No doctor-available dates are marked yet. Remaining dates are still open for normal appointments.
+          </p>
+        ) : (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {doctorAvailableDates.map(d => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => {
+                  const dt = new Date(`${d}T12:00:00`)
+                  if (!Number.isNaN(dt.getTime())) setMonth(new Date(dt.getFullYear(), dt.getMonth(), 1))
+                  setSelectedDate(d)
+                  setModal({ mode: 'book', appointment: { date: d, time: '10:30 AM', type: 'MRI Review Consultation' } })
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400 bg-white px-3 py-2 text-xs font-bold text-emerald-900 shadow-sm transition hover:bg-emerald-600 hover:text-white"
+              >
+                <CheckCircle2 size={14} />
+                {new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="mt-5 grid gap-5 xl:grid-cols-[1.1fr_.9fr]">
         <div className="rounded-2xl border border-white bg-white p-5 shadow-[0_8px_30px_rgba(30,74,62,.07)]">

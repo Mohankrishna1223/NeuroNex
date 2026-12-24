@@ -247,6 +247,115 @@ def admin_update_user_credentials(
     return {"user": sanitized, "updated_fields": changed_fields}
 
 
+def admin_create_patient_user(
+    admin_identifier: str,
+    admin_password: str,
+    user_code: str,
+    full_name: str,
+    email: str,
+    password: str,
+    phone: Optional[str] = None,
+    age: Optional[int] = None,
+    gender: Optional[str] = None,
+) -> Dict:
+    """Create a new patient login in `users` and linked profile in `patients` after admin verification."""
+    admin_ident = (admin_identifier or "").strip()
+    admin_pw = admin_password or ""
+    if not admin_ident or not admin_pw:
+        raise PermissionError("Admin User ID/email and password are required for verification.")
+
+    admin_session = verify_user_login(admin_ident, admin_pw)
+    if admin_session is None or admin_session.get("dbRole") != "admin":
+        try:
+            log_event(
+                event_type="PATIENT_CREATE_DENIED",
+                actor_code=admin_ident,
+                target_table="users",
+                status="WARN",
+                message=f"Denied patient creation for '{user_code}': admin verification failed",
+            )
+        except Exception:
+            pass
+        raise PermissionError("Admin verification failed. Invalid admin credentials or role.")
+
+    code_clean = (user_code or "").strip()
+    name_clean = (full_name or "").strip()
+    email_clean = (email or "").strip()
+    if not code_clean:
+        raise ValueError("Patient User ID (e.g. user002) is required.")
+    if not name_clean:
+        raise ValueError("Patient full name is required.")
+    if not _EMAIL_RE.match(email_clean):
+        raise ValueError("Please provide a valid email address.")
+    if len(password or "") < 6:
+        raise ValueError("Password must be at least 6 characters long.")
+
+    sb = get_supabase()
+    if sb.table("users").select("id").ilike("user_code", code_clean).limit(1).execute().data:
+        raise ValueError(f"User ID '{code_clean}' already exists.")
+    if sb.table("users").select("id").ilike("email", email_clean).limit(1).execute().data:
+        raise ValueError(f"Email '{email_clean}' is already in use.")
+
+    pw_hash = hashlib.sha256(password.encode("utf-8")).hexdigest()
+    u_res = (
+        sb.table("users")
+        .insert(
+            {
+                "user_code": code_clean,
+                "full_name": name_clean,
+                "role": "patient",
+                "email": email_clean,
+                "password_hash": pw_hash,
+                "is_active": True,
+            }
+        )
+        .execute()
+    )
+    created_user = u_res.data[0]
+
+    patient_payload: Dict = {
+        "patient_code": code_clean,
+        "user_id": created_user["id"],
+        "full_name": name_clean,
+        "email": email_clean,
+    }
+    if phone and phone.strip():
+        patient_payload["phone"] = phone.strip()
+    if age is not None:
+        patient_payload["age"] = int(age)
+    if gender and gender.strip():
+        patient_payload["gender"] = gender.strip()
+
+    p_res = sb.table("patients").insert(patient_payload).execute()
+    created_patient = p_res.data[0] if p_res.data else patient_payload
+
+    try:
+        log_event(
+            event_type="PATIENT_USER_CREATED",
+            actor_code=admin_session["userId"],
+            user_id=code_clean,
+            target_table="patients",
+            target_id=str(created_patient.get("id")),
+            status="SUCCESS",
+            message=f"Admin '{admin_session['userId']}' created patient '{code_clean}' ({email_clean})",
+        )
+    except Exception:
+        pass
+
+    return {
+        "user": {
+            "id": created_user["id"],
+            "user_code": created_user["user_code"],
+            "full_name": created_user["full_name"],
+            "role": created_user["role"],
+            "email": created_user.get("email"),
+            "is_active": created_user.get("is_active", True),
+            "created_at": created_user.get("created_at"),
+        },
+        "patient": created_patient,
+    }
+
+
 def verify_user_login(identifier: str, password: str) -> Optional[Dict]:
     """Authenticate a user by user_code or email against Supabase `users` table."""
     ident = (identifier or "").strip()

@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
 from supabase_db import (
+    admin_create_patient_user,
     admin_update_user_credentials,
     create_appointment,
     delete_prediction,
@@ -452,6 +453,49 @@ def admin_edit_user_credentials(
     return {"updated": True, **result}
 
 
+@app.post("/admin/patients")
+def admin_add_patient(
+    payload: Dict = Body(...),
+    x_admin_key: Optional[str] = Header(default=None),
+):
+    """Create a new patient user + profile in Supabase after verifying admin credentials."""
+    _verify_admin_key(x_admin_key)
+
+    password = str(payload.get("password") or "")
+    confirm_password = payload.get("confirm_password")
+    if confirm_password is not None and password != str(confirm_password):
+        raise HTTPException(status_code=400, detail="Password and confirmation do not match.")
+
+    raw_age = payload.get("age")
+    age_val = None
+    if raw_age not in (None, ""):
+        try:
+            age_val = int(raw_age)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Age must be a valid number.") from exc
+
+    try:
+        result = admin_create_patient_user(
+            admin_identifier=str(payload.get("admin_identifier") or "").strip(),
+            admin_password=str(payload.get("admin_password") or ""),
+            user_code=str(payload.get("user_code") or "").strip(),
+            full_name=str(payload.get("full_name") or "").strip(),
+            email=str(payload.get("email") or "").strip(),
+            password=password,
+            phone=str(payload.get("phone")) if payload.get("phone") is not None else None,
+            age=age_val,
+            gender=str(payload.get("gender")) if payload.get("gender") is not None else None,
+        )
+    except PermissionError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to create patient: {exc}") from exc
+
+    return {"created": True, **result}
+
+
 @app.get("/doctors", response_model=List[Dict])
 def list_doctors():
     return get_doctors()
@@ -708,8 +752,11 @@ def _enrich_history_record(record: Dict) -> Dict:
 
 
 @app.get("/history", response_model=List[Dict])
-def history(limit: int = Query(default=50, ge=1, le=200)):
-    return [_enrich_history_record(r) for r in get_predictions(limit=limit)]
+def history(
+    limit: int = Query(default=50, ge=1, le=200),
+    user_id: Optional[str] = Query(default=None),
+):
+    return [_enrich_history_record(r) for r in get_predictions(limit=limit, user_id=user_id)]
 
 
 @app.get("/history/{prediction_id}")

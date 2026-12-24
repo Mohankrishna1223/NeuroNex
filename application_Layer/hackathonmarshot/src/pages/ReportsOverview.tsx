@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Download, Eye, FileBarChart2, RefreshCw, Search, X } from "lucide-react";
+import { Download, Eye, FileBarChart2, History, RefreshCw, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  caseCode,
+  groupUploadsByUser,
+  type GroupedPatientUpload,
+  type PatientUploadRow,
+} from "@/lib/radiologistData";
 
 const API_BASE = (import.meta.env.VITE_BACKEND_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
 
@@ -49,7 +55,8 @@ export default function ReportsOverview({ globalSearch = "" }: ReportsOverviewPr
   const [patientNames, setPatientNames] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "FLAGGED" | "NOT FLAGGED">("ALL");
-  const [pdfModal, setPdfModal] = useState<PatientUpload | null>(null);
+  const [pdfModal, setPdfModal] = useState<PatientUploadRow | null>(null);
+  const [historyGroup, setHistoryGroup] = useState<GroupedPatientUpload | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -85,15 +92,17 @@ export default function ReportsOverview({ globalSearch = "" }: ReportsOverviewPr
   }, [loadReports]);
 
   const effectiveQuery = (query || globalSearch).trim().toLowerCase();
-  const flaggedTotal = uploads.filter((u) => u.patient_status === "FLAGGED").length;
-  const notFlaggedTotal = uploads.length - flaggedTotal;
+  const grouped = groupUploadsByUser(uploads as PatientUploadRow[]);
+  const flaggedTotal = grouped.filter((g) => g.latest.patient_status === "FLAGGED").length;
+  const notFlaggedTotal = grouped.length - flaggedTotal;
 
-  const filtered = uploads.filter((u) => {
+  const filtered = grouped.filter((g) => {
+    const u = g.latest;
     const pName = patientNames[u.user_id] ?? "";
     const matchesStatus = statusFilter === "ALL" || u.patient_status === statusFilter;
     const matchesSearch =
       !effectiveQuery ||
-      `case_${String(u.id).padStart(5, "0")} ${u.user_id} ${pName} ${u.majority_class} ${u.storage_path ?? ""}`
+      `${caseCode(u.id)} ${u.user_id} ${pName} ${u.majority_class} ${u.storage_path ?? ""}`
         .toLowerCase()
         .includes(effectiveQuery);
     return matchesStatus && matchesSearch;
@@ -140,10 +149,11 @@ export default function ReportsOverview({ globalSearch = "" }: ReportsOverviewPr
       {/* KPI Row */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card className="p-4">
-          <p className="text-xs font-medium text-[#5B6B82]">Total PDF Reports</p>
+          <p className="text-xs font-medium text-[#5B6B82]">Patients with Reports</p>
           <p className="mt-1.5 text-2xl font-bold text-[#172033]">
-            {loading ? "…" : uploads.length}
+            {loading ? "…" : grouped.length}
           </p>
+          <p className="mt-0.5 text-[10.5px] text-[#64748B]">{uploads.length} total PDFs stored</p>
         </Card>
         <Card className="p-4">
           <p className="text-xs font-medium text-[#5B6B82]">Flagged Cases</p>
@@ -225,12 +235,13 @@ export default function ReportsOverview({ globalSearch = "" }: ReportsOverviewPr
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.length ? (
-                filtered.map((u) => {
+                filtered.map((g) => {
+                  const u = g.latest;
                   const pdfUrl = `${API_BASE}/admin/patient-uploads/${u.id}/pdf`;
                   return (
-                    <tr key={u.id} className="hover:bg-slate-50/70">
+                    <tr key={g.user_id} className="hover:bg-slate-50/70">
                       <td className="px-5 py-3 font-semibold text-[#172033]">
-                        CASE_{String(u.id).padStart(5, "0")}
+                        {caseCode(u.id)}
                       </td>
                       <td className="px-4 py-3">
                         <p className="font-medium text-[#172033]">
@@ -260,7 +271,7 @@ export default function ReportsOverview({ globalSearch = "" }: ReportsOverviewPr
                       </td>
                       <td className="px-4 py-3 text-[#64748B]">{formatDate(u.created_at)}</td>
                       <td className="px-5 py-3">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             onClick={() => setPdfModal(u)}
@@ -276,6 +287,15 @@ export default function ReportsOverview({ globalSearch = "" }: ReportsOverviewPr
                           >
                             <Download className="h-3 w-3" /> PDF
                           </a>
+                          {g.history.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => setHistoryGroup(g)}
+                              className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-semibold text-[#2563EB] hover:bg-blue-100"
+                            >
+                              <History className="h-3 w-3" /> History ({g.history.length})
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -292,6 +312,76 @@ export default function ReportsOverview({ globalSearch = "" }: ReportsOverviewPr
           </table>
         </div>
       </Card>
+
+      {/* Stacked PDF History Modal */}
+      {historyGroup && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-slate-900/55 p-4 backdrop-blur-sm"
+          onMouseDown={(e) => e.target === e.currentTarget && setHistoryGroup(null)}
+        >
+          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+              <div>
+                <h3 className="text-sm font-bold text-[#172033]">
+                  Report History — {patientNames[historyGroup.user_id] || historyGroup.user_id} ({historyGroup.user_id})
+                </h3>
+                <p className="text-[11px] text-[#64748B]">
+                  {historyGroup.history.length} report(s) ordered newest to oldest
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryGroup(null)}
+                className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5 overflow-y-auto p-5">
+              {historyGroup.history.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-[#2563EB]">{caseCode(item.id)}</span>
+                      {idx === 0 && (
+                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-700">
+                          LATEST
+                        </span>
+                      )}
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          item.patient_status === "FLAGGED"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-emerald-100 text-emerald-700"
+                        }`}
+                      >
+                        {item.patient_status}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#475569]">
+                      Date: <strong>{formatDate(item.created_at)}</strong> · {item.flagged_count}/{item.total_scans} flagged ·{" "}
+                      <span className="uppercase">{item.majority_class}</span> · {item.summary_source}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHistoryGroup(null);
+                      setPdfModal(item);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#172033] hover:bg-slate-100"
+                  >
+                    <Eye className="h-3 w-3" /> View PDF
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Inline PDF Viewer Modal */}
       {pdfModal && (

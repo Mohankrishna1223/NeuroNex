@@ -13,8 +13,6 @@ import { ForgotPasswordModal } from "@/components/auth/ForgotPasswordModal";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/AuthContext";
-import { DEMO_ACCOUNTS } from "@/data/mockAuthData";
-import type { UserRole } from "@/types/auth";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -32,16 +30,6 @@ export function LoginForm() {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
-
-  const handleAutofillDemo = (role: UserRole) => {
-    const account = DEMO_ACCOUNTS.find((a) => a.role === role);
-    if (!account) return;
-    setIdentifier(account.email);
-    setPassword(account.demoPassword);
-    setIdentifierError(null);
-    setPasswordError(null);
-    setAuthError(null);
-  };
 
   const validate = (): boolean => {
     let valid = true;
@@ -217,35 +205,6 @@ export function LoginForm() {
             </>
           )}
         </Button>
-
-        {/* Compact Demo Credentials Reference */}
-        <div className="rounded-xl border border-cyan-400/20 bg-[#050F21]/70 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-200/80">
-              Demo Credentials (Click to Fill)
-            </p>
-            <span className="rounded border border-amber-400/30 bg-amber-400/15 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-200">
-              Demo Only
-            </span>
-          </div>
-          <div className="space-y-1.5 text-[11px]">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() => handleAutofillDemo(acc.role)}
-                className="flex w-full items-center justify-between gap-2 rounded-md border border-transparent px-2 py-1 text-left transition-colors hover:border-cyan-400/30 hover:bg-cyan-400/10"
-              >
-                <span className="font-semibold capitalize text-white">
-                  {acc.role}
-                </span>
-                <span className="truncate font-mono text-[10.5px] text-cyan-100/80">
-                  {acc.email} · {acc.demoPassword}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
       </form>
 
       <ForgotPasswordModal

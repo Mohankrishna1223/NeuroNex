@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.git/
+node_modules/
+dist/
+Mars-Shot-X-Dataset-/
+split_data/
+application_Layer/
+*.db
+*.sqlite
+*.sqlite3
