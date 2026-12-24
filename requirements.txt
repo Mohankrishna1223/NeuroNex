@@ -1,0 +1,20 @@
+# Core ML & Notebook (NeuroLens_Local.ipynb)
+torch
+torchvision
+pillow
+numpy
+scikit-learn
+tqdm
+ipykernel
+supabase
+
+# NeuroLensAI App Stack (FastAPI + OpenCV + Streamlit)
+fastapi
+uvicorn
+python-multipart
+opencv-python
+pymupdf
+streamlit
+requests
+pandas
+matplotlib

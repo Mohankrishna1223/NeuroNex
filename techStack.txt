@@ -1,0 +1,23 @@
+| Component | Technology | Cost |
+|---|---|---:|
+| Dataset | Company-provided GitHub repository | ₹0 |
+| AI model training | Google Colab free tier | ₹0 |
+| GPU | Google Colab GPU, subject to availability | ₹0 |
+| Machine learning | PyTorch | ₹0 |
+| AI model | ResNet18 | ₹0 |
+| Image processing | OpenCV | ₹0 |
+| Backend | Python FastAPI | ₹0 |
+| Frontend | Streamlit | ₹0 |
+| Database | SQLite | ₹0 |
+| Summary generation | Python templates or local LLM | ₹0 |
+| LLM evaluation | Ollama with an open-weight model | ₹0 |
+| Model evaluation | Scikit-learn | ₹0 |
+| Deployment | Local laptop | ₹0 |
+| **Total software and service cost** | | **₹0** |
+
+
+| User ID | Email | Role | Password | Dashboard Route |
+| --- | --- | --- | --- | --- |
+| `admin001` | `admin@neuronex.local` | `admin` (`labs`) | `Admin@123` | `/labs/dashboard` |
+| `doc001` | `dr.meena@neuronex.local` | `doctor` (`radiologist`) | `Doctor@123` | `/radiologist/dashboard` |
+| `user001` | `maddilamohankrishna32@gmail.com` | `patient` | `Patient@123` | `/patient/dashboard` |
