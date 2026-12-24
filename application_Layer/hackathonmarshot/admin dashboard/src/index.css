@@ -1,0 +1,124 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 216 33% 97%;
+    --foreground: 221 38% 15%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 221 38% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 221 38% 15%;
+
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 214 32% 95%;
+    --secondary-foreground: 221 38% 15%;
+
+    --muted: 214 32% 95%;
+    --muted-foreground: 215 16% 45%;
+
+    --accent: 214 32% 94%;
+    --accent-foreground: 221 38% 15%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 218 28% 90%;
+    --input: 218 28% 88%;
+    --ring: 221 83% 53%;
+
+    --radius: 0.625rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      "Helvetica Neue",
+      Arial,
+      sans-serif;
+    background-color: #f5f7fa;
+    color: #172033;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+}
+
+.safe-pb {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.safe-pt {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  aside,
+  header,
+  nav.mobile-bottom-nav,
+  .no-print {
+    display: none !important;
+  }
+
+  .lg\:pl-\[72px\],
+  .lg\:pl-\[260px\] {
+    padding-left: 0 !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #172033 !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .printable-report {
+    border: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+  }
+}

@@ -1,0 +1,90 @@
+import type {
+  AdminNotificationPrefs,
+  AdminProfileData,
+  AdminRecentActivityItem,
+} from "@/types/adminProfile";
+
+export const INITIAL_ADMIN_PROFILE: AdminProfileData = {
+  fullName: "Jordan Mitchell",
+  adminId: "ADM-001",
+  employeeId: "EMP-IT-2024-001",
+  email: "admin@brainmri.demo",
+  mobileNumber: "+1 312-555-0199",
+  gender: "Not specified",
+  dateOfBirth: "1986-07-18",
+  address: "420 Oakridge Medical Blvd, Suite 410",
+  city: "Chicago",
+  state: "IL",
+  country: "United States",
+  role: "System Administrator",
+  department: "Hospital IT & Imaging Operations",
+  organization: "Metro General Hospital",
+  joiningDate: "2024-01-15",
+  accountCreatedDate: "2024-01-15",
+  accountStatus: "Active",
+  username: "sysadmin_mri",
+  lastLogin: "Dec 23, 2026 · 19:30",
+  lastPasswordUpdate: "Nov 02, 2026",
+  preferredLanguage: "English (US)",
+  timeZone: "America/Chicago (UTC-6)",
+};
+
+export const INITIAL_NOTIFICATION_PREFS: AdminNotificationPrefs = {
+  aiFailureAlerts: true,
+  newScanUploadAlerts: true,
+  scanAssignmentAlerts: true,
+  reportFinalizationAlerts: true,
+  systemErrorAlerts: true,
+  staffActivityAlerts: false,
+};
+
+export const INITIAL_ADMIN_RECENT_ACTIVITY: AdminRecentActivityItem[] = [
+  {
+    id: "aa-1",
+    activity: "Registered a new Radiologist account",
+    detail: "Provisioned demo profile RAD-2050 (Dr. Omar Farooq)",
+    date: "Dec 23, 2026",
+    time: "14:20",
+    status: "Completed",
+  },
+  {
+    id: "aa-2",
+    activity: "Assigned a scan to a Radiologist",
+    detail: "Routed SCN-2026-0248 to Dr. Priya Nair (RAD-2043)",
+    date: "Dec 23, 2026",
+    time: "19:45",
+    status: "Completed",
+  },
+  {
+    id: "aa-3",
+    activity: "Generated a Scan ID",
+    detail: "Created unique identifier SCN-2026-0248 linked to PT-10482",
+    date: "Dec 23, 2026",
+    time: "19:30",
+    status: "Completed",
+  },
+  {
+    id: "aa-4",
+    activity: "Reviewed AI prediction logs",
+    detail: "Inspected pipeline failure reason for PRD-98409",
+    date: "Dec 23, 2026",
+    time: "18:35",
+    status: "Reviewed",
+  },
+  {
+    id: "aa-5",
+    activity: "Registered a new Lab account",
+    detail: "Onboarded Riverview Imaging Desk (LAB-1012)",
+    date: "Dec 22, 2026",
+    time: "11:05",
+    status: "Completed",
+  },
+  {
+    id: "aa-6",
+    activity: "Exported system activity logs",
+    detail: "Downloaded filtered CSV audit snapshot (demo)",
+    date: "Dec 21, 2026",
+    time: "16:12",
+    status: "Exported",
+  },
+];

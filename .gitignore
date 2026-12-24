@@ -27,6 +27,11 @@ NeuroLensAI/models/
 *.sqlite
 *.sqlite3
 
+# Frontend Dependencies & Build Artifacts
+node_modules/
+dist/
+*.tsbuildinfo
+
 # OS / Editor
 .DS_Store
 Thumbs.db
